@@ -10,12 +10,12 @@ import (
 // 用户名和密码由 NewAuthHandler 设置。查询参数不进入唯一名。
 type AuthHandler struct {
 	DefaultHandler
-	User     string
+	Username string
 	Password string
 }
 
-func NewAuthHandler(user, password string) *AuthHandler {
-	return &AuthHandler{User: user, Password: password}
+func NewAuthHandler(username, password string) *AuthHandler {
+	return &AuthHandler{Username: username, Password: password}
 }
 
 func (h *AuthHandler) OnPublish(app, stream string) bool {
@@ -37,5 +37,5 @@ func (h *AuthHandler) allow(stream string) bool {
 	if err != nil {
 		return false
 	}
-	return q.Get("user") == h.User && q.Get("password") == h.Password
+	return q.Get("user") == h.Username && q.Get("pass") == h.Password
 }

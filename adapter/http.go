@@ -16,6 +16,8 @@ var indexHTML string
 func init() {
 	mime.AddExtensionType(".m3u8", "application/vnd.apple.mpegurl")
 	mime.AddExtensionType(".ts", "video/MP2T")
+	mime.AddExtensionType(".mpd", "application/dash+xml")
+	mime.AddExtensionType(".m4s", "video/iso.segment")
 }
 
 type playFunc func(w http.ResponseWriter, r *http.Request, name string)
@@ -76,6 +78,7 @@ func (s *Http) Listen(addr string) error {
 			items := make([]struct {
 				Name string
 				HLS  bool
+				DASH bool
 			}, len(names))
 			hlsPlayMu.Lock()
 			for i, name := range names {
@@ -84,6 +87,12 @@ func (s *Http) Listen(addr string) error {
 				items[i].HLS = live != nil && len(live.segments) > 0
 			}
 			hlsPlayMu.Unlock()
+			dashPlayMu.Lock()
+			for i, name := range names {
+				live := dashPlay[name]
+				items[i].DASH = live != nil && len(live.segments) > 0
+			}
+			dashPlayMu.Unlock()
 			if err := t.Execute(w, items); err != nil {
 				log.Println(err)
 			}

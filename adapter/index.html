@@ -94,13 +94,14 @@ input:focus { outline: 2px solid #ccc; }
     <button type="button" onclick="location.reload()">Refresh</button>
   </header>
   {{if not .}}<p class="empty">No streams</p>{{else}}
-  {{range .}}<section class="item" data-name="{{.Name}}"{{if .HLS}} data-hls="1"{{end}}><div class="name">{{.Name}}</div></section>{{end}}{{end}}
+  {{range .}}<section class="item" data-name="{{.Name}}"{{if .HLS}} data-hls="1"{{end}}{{if .DASH}} data-dash="1"{{end}}><div class="name">{{.Name}}</div></section>{{end}}{{end}}
 </main>
 <script>
 for (const el of document.querySelectorAll(".item")) {
   const name = el.dataset.name;
   const kinds = [{ label: "FLV", ext: "flv" }];
   if (el.dataset.hls) kinds.push({ label: "HLS", ext: "m3u8" });
+  if (el.dataset.dash) kinds.push({ label: "DASH", ext: "mpd" });
   for (const kind of kinds) {
     const row = document.createElement("div");
     row.className = "row";

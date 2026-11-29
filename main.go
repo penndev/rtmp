@@ -16,14 +16,14 @@ func main() {
 	rtmpAddr := flag.String("rtmp", "127.0.0.1:1935", "RTMP listen address")
 	httpAddr := flag.String("http", "127.0.0.1:8080", "HTTP listen address")
 	user := flag.String("user", "", "publish username, empty uses the default handler")
-	password := flag.String("password", "", "publish password")
+	pass := flag.String("pass", "", "publish password")
 	flag.Parse()
 
 	// rtmp
 	hub := pubsub.NewHubStream()
 	var h handler.Handler = handler.NewDefaultHandler()
 	if *user != "" {
-		h = handler.NewAuthHandler(*user, *password)
+		h = handler.NewAuthHandler(*user, *pass)
 	}
 	rtmpSrv := rtmp.New(h, hub)
 	hub.AfterPublish = func(name string, sub stream.Subscriber) {
@@ -35,6 +35,13 @@ func main() {
 			return
 		}
 		go adapter.AdapterTs(name, tsSub)
+		// dash fmp4 generation
+		fmp4Sub, err := hub.Play(name)
+		if err != nil {
+			log.Println(err)
+			return
+		}
+		go adapter.AdapterFmp4(name, fmp4Sub)
 	}
 
 	// http
@@ -52,6 +59,9 @@ func main() {
 	})
 	httpSrv.OnM3u8(func(w http.ResponseWriter, r *http.Request, name string) {
 		adapter.WriteM3u8(w, r, name)
+	})
+	httpSrv.OnMpd(func(w http.ResponseWriter, r *http.Request, name string) {
+		adapter.WriteMpd(w, r, name)
 	})
 
 	go func() {
