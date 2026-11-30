@@ -45,6 +45,9 @@ type HEVCDecoderConfigurationRecord struct {
 	LengthSizeMinusOne byte
 
 	NALArrays []HEVCNALArray
+
+	// SequenceParameterSet is seq_parameter_set_rbsp() for each SPS NAL (type 33).
+	SequenceParameterSet []SeqParameterSet
 }
 
 // One iteration of the numOfArrays loop.
@@ -106,6 +109,18 @@ func FormatHEVCDecoderConfigurationRecord(b []byte) (HEVCDecoderConfigurationRec
 			b = b[n:]
 		}
 		r.NALArrays = append(r.NALArrays, arr)
+	}
+	for _, arr := range r.NALArrays {
+		if arr.NALUnitType != 33 {
+			continue
+		}
+		for _, nal := range arr.NALUnits {
+			sps, err := parseSeqParameterSet(nal)
+			if err != nil {
+				return r, err
+			}
+			r.SequenceParameterSet = append(r.SequenceParameterSet, sps)
+		}
 	}
 	return r, nil
 }

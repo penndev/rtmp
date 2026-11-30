@@ -142,7 +142,12 @@ func AdapterFmp4(name string, sub stream.Subscriber) {
 					fourcc = "hvc1"
 					videoCodec = hevcCodec(tag.HEVCDecoderConfigurationRecord)
 				}
-				if err := os.WriteFile(dir+"/video_init.mp4", fmp4.VideoInit(fourcc, msg.Data()[5:]), 0644); err != nil {
+				init, err := fmp4.VideoInit(fourcc, msg.Data()[5:])
+				if err != nil {
+					log.Println(err)
+					return
+				}
+				if err := os.WriteFile(dir+"/video_init.mp4", init, 0644); err != nil {
 					log.Println(err)
 					return
 				}

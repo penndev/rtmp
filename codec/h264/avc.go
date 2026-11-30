@@ -22,6 +22,9 @@ type AVCDecoderConfigurationRecord struct {
 	BitDepthLumaMinus8             byte // bit(5) reserved; unsigned int(3)
 	BitDepthChromaMinus8           byte // bit(5) reserved; unsigned int(3)
 	SequenceParameterSetExtNALUnit [][]byte
+
+	// SequenceParameterSet is seq_parameter_set_data() for each SequenceParameterSetNALUnit.
+	SequenceParameterSet []SeqParameterSet
 }
 
 func FormatAVCDecoderConfigurationRecord(b []byte) (AVCDecoderConfigurationRecord, error) {
@@ -63,6 +66,13 @@ func FormatAVCDecoderConfigurationRecord(b []byte) (AVCDecoderConfigurationRecor
 		numSPSExt := int(b[3])
 		b = b[4:]
 		r.SequenceParameterSetExtNALUnit, _, err = readLengthPrefixedNALUs(b, numSPSExt)
+		if err != nil {
+			return r, err
+		}
+	}
+	r.SequenceParameterSet = make([]SeqParameterSet, len(r.SequenceParameterSetNALUnit))
+	for i, nal := range r.SequenceParameterSetNALUnit {
+		r.SequenceParameterSet[i], err = parseSeqParameterSet(nal)
 		if err != nil {
 			return r, err
 		}

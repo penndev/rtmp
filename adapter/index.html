@@ -35,7 +35,9 @@ header p {
   color: #777;
   font-size: 14px;
 }
-button {
+header > button,
+.play,
+#stage-close {
   border: 1px solid #ddd;
   border-radius: 8px;
   background: #fff;
@@ -44,7 +46,50 @@ button {
   padding: 8px 14px;
   cursor: pointer;
 }
-button:hover { background: #f7f7f7; }
+header > button:hover,
+.play:hover,
+#stage-close:hover { background: #f7f7f7; }
+.addr {
+  display: flex;
+  gap: 8px;
+}
+.addr input { flex: 1; width: auto; min-width: 0; }
+.play { flex: none; }
+#stage {
+  background: #fff;
+  border: 1px solid #e6e6e6;
+  border-radius: 12px;
+  padding: 12px;
+  margin: 0 0 14px;
+}
+#stage[hidden] { display: none; }
+.stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+#stage-title {
+  min-width: 0;
+  overflow: hidden;
+  color: #777;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#stage-body {
+  background: #111;
+  border-radius: 8px;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+}
+#stage-body video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: #000;
+}
 .item {
   background: #fff;
   border: 1px solid #e6e6e6;
@@ -93,9 +138,19 @@ input:focus { outline: 2px solid #ccc; }
     </div>
     <button type="button" onclick="location.reload()">Refresh</button>
   </header>
+  <div id="stage" hidden>
+    <div class="stage-bar">
+      <span id="stage-title"></span>
+      <button type="button" id="stage-close">Close</button>
+    </div>
+    <div id="stage-body"></div>
+  </div>
   {{if not .}}<p class="empty">No streams</p>{{else}}
   {{range .}}<section class="item" data-name="{{.Name}}"{{if .HLS}} data-hls="1"{{end}}{{if .DASH}} data-dash="1"{{end}}><div class="name">{{.Name}}</div></section>{{end}}{{end}}
 </main>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mpegts.js@1/dist/mpegts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dashjs@4/dist/dash.all.min.js"></script>
 <script>
 for (const el of document.querySelectorAll(".item")) {
   const name = el.dataset.name;
@@ -111,9 +166,76 @@ for (const el of document.querySelectorAll(".item")) {
     input.readOnly = true;
     input.value = location.origin + "/" + encodeURIComponent(name) + "." + kind.ext;
     input.onclick = () => input.select();
-    row.append(label, input);
+    const play = document.createElement("button");
+    play.type = "button";
+    play.className = "play";
+    play.textContent = "Play";
+    play.onclick = () => startPlay(kind.label, input.value, kind.ext);
+    const addr = document.createElement("div");
+    addr.className = "addr";
+    addr.append(input, play);
+    row.append(label, addr);
     el.append(row);
   }
+}
+
+let stop = null;
+
+document.getElementById("stage-close").onclick = () => {
+  if (stop) stop();
+  stop = null;
+  document.getElementById("stage-body").replaceChildren();
+  document.getElementById("stage").hidden = true;
+};
+
+function startPlay(label, url, ext) {
+  if (stop) stop();
+  const body = document.getElementById("stage-body");
+  body.replaceChildren();
+  const video = document.createElement("video");
+  video.controls = true;
+  video.autoplay = true;
+  video.playsInline = true;
+  video.onerror = () => console.error(video.error);
+  body.append(video);
+  const stage = document.getElementById("stage");
+  stage.hidden = false;
+  document.getElementById("stage-title").textContent = label + "  " + url;
+  stage.scrollIntoView({ block: "nearest" });
+  if (ext === "flv") {
+    const player = mpegts.createPlayer({ type: "flv", isLive: true, url });
+    player.on(mpegts.Events.ERROR, (...args) => console.error(...args));
+    player.attachMediaElement(video);
+    player.load();
+    player.play().catch((err) => console.error(err));
+    stop = () => {
+      player.pause();
+      player.unload();
+      player.detachMediaElement();
+      player.destroy();
+    };
+    return;
+  }
+  if (ext === "m3u8") {
+    if (Hls.isSupported()) {
+      const hls = new Hls();
+      hls.on(Hls.Events.ERROR, (...args) => console.error(...args));
+      hls.loadSource(url);
+      hls.attachMedia(video);
+      stop = () => hls.destroy();
+      return;
+    }
+    video.src = url;
+    stop = () => {
+      video.removeAttribute("src");
+      video.load();
+    };
+    return;
+  }
+  const player = dashjs.MediaPlayer().create();
+  player.on(dashjs.MediaPlayer.events.ERROR, (...args) => console.error(...args));
+  player.initialize(video, url, true);
+  stop = () => player.destroy();
 }
 </script>
 </body>

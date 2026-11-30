@@ -3,6 +3,9 @@ package fmp4
 import (
 	"encoding/binary"
 	"errors"
+
+	"github.com/penndev/rtmp/codec/h264"
+	"github.com/penndev/rtmp/codec/h265"
 )
 
 // ISO/IEC 14496-12 fragmented MP4, one track per file (track_ID 1).
@@ -41,7 +44,7 @@ var matrix = []byte{
 	0, 0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0,
 }
 
-func initSegment(handler string, timescale uint32, entry []byte) []byte {
+func initSegment(handler string, timescale uint32, width, height uint16, entry []byte) []byte {
 	audio := handler == "soun"
 	var volume uint16
 	mediaHeader := fullBox("vmhd", 0, 1, make([]byte, 8))
@@ -54,7 +57,7 @@ func initSegment(handler string, timescale uint32, entry []byte) []byte {
 		matrix, make([]byte, 24), u32(2))
 	tkhd := fullBox("tkhd", 0, 3,
 		make([]byte, 8), u32(1), make([]byte, 4), u32(0), make([]byte, 12), u16(volume), make([]byte, 2),
-		matrix, u32(0), u32(0))
+		matrix, u32(uint32(width)<<16), u32(uint32(height)<<16))
 	mdhd := fullBox("mdhd", 0, 0, make([]byte, 8), u32(timescale), u32(0), u16(0x55c4), u16(0))
 	hdlr := fullBox("hdlr", 0, 0, u32(0), []byte(handler), make([]byte, 12), []byte("handler\x00"))
 	dinf := box("dinf", fullBox("dref", 0, 0, u32(1), fullBox("url ", 0, 1)))
@@ -71,17 +74,42 @@ func initSegment(handler string, timescale uint32, entry []byte) []byte {
 }
 
 // VideoInit takes fourcc "avc1" or "hvc1" and the raw avcC / hvcC record.
-// Width and height stay 0; decoders take the size from the SPS.
-func VideoInit(fourcc string, config []byte) []byte {
+// Chrome rejects a sample entry with width or height 0, so the display size comes from the SPS.
+func VideoInit(fourcc string, config []byte) ([]byte, error) {
 	configBox := "avcC"
+	var width, height uint16
 	if fourcc == "hvc1" {
 		configBox = "hvcC"
+		rec, err := h265.FormatHEVCDecoderConfigurationRecord(config)
+		if err != nil {
+			return nil, err
+		}
+		if len(rec.SequenceParameterSet) > 0 {
+			width, height, err = rec.SequenceParameterSet[0].FrameSize()
+			if err != nil {
+				return nil, err
+			}
+		}
+	} else {
+		rec, err := h264.FormatAVCDecoderConfigurationRecord(config)
+		if err != nil {
+			return nil, err
+		}
+		if len(rec.SequenceParameterSet) > 0 {
+			width, height, err = rec.SequenceParameterSet[0].FrameSize()
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	if width == 0 || height == 0 {
+		return nil, errors.New("fmp4: sps has no display size")
 	}
 	entry := box(fourcc,
-		make([]byte, 6), u16(1), make([]byte, 16), u16(0), u16(0),
+		make([]byte, 6), u16(1), make([]byte, 16), u16(width), u16(height),
 		u32(0x00480000), u32(0x00480000), u32(0), u16(1), make([]byte, 32), u16(0x0018), u16(0xffff),
 		box(configBox, config))
-	return initSegment("vide", 1000, entry)
+	return initSegment("vide", 1000, width, height, entry), nil
 }
 
 var aacRates = []uint32{96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350}
@@ -105,7 +133,7 @@ func AudioInit(asc []byte) ([]byte, uint32, error) {
 	entry := box("mp4a",
 		make([]byte, 6), u16(1), make([]byte, 8), u16(channels), u16(16), u16(0), u16(0), u32(rate<<16),
 		fullBox("esds", 0, 0, es))
-	return initSegment("soun", rate, entry), rate, nil
+	return initSegment("soun", rate, 0, 0, entry), rate, nil
 }
 
 // Segment builds moof+mdat. baseTime is in the track timescale.

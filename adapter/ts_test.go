@@ -39,7 +39,7 @@ func TestAdapterTs(t *testing.T) {
 		AVCProfileIndication:        0x42,
 		AVCLevelIndication:          0x1e,
 		LengthSizeMinusOne:          3,
-		SequenceParameterSetNALUnit: [][]byte{{0x67, 0x42, 0x00, 0x1e}},
+		SequenceParameterSetNALUnit: [][]byte{{0x67, 0x42, 0x00, 0x1e, 0xfb, 0xc8}},
 		PictureParameterSetNALUnit:  [][]byte{{0x68, 0xce}},
 	}
 	cfg, err := rec.Marshal()
@@ -102,7 +102,7 @@ func TestAdapterTsHLS(t *testing.T) {
 		AVCProfileIndication:        0x42,
 		AVCLevelIndication:          0x1e,
 		LengthSizeMinusOne:          3,
-		SequenceParameterSetNALUnit: [][]byte{{0x67, 0x42, 0x00, 0x1e}},
+		SequenceParameterSetNALUnit: [][]byte{{0x67, 0x42, 0x00, 0x1e, 0xfb, 0xc8}},
 		PictureParameterSetNALUnit:  [][]byte{{0x68, 0xce}},
 	}
 	cfg, err := rec.Marshal()
