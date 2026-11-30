@@ -4,9 +4,11 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 jobs:
   docker:
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Git
@@ -24,5 +26,18 @@ jobs:
           context: .
           push: true
           tags: |
-            penndev/rtmp:latest
             penndev/rtmp:${{ github.ref_name }}
+            penndev/rtmp:latest
+
+  description:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Git
+        uses: actions/checkout@v4
+      - name: Update Docker Hub description
+        uses: peter-evans/dockerhub-description@v5
+        with:
+          username: penndev
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: penndev/rtmp
+          readme-filepath: ./Docker.md
