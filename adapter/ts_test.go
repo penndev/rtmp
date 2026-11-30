@@ -272,6 +272,142 @@ func TestAdapterTsFFmpeg(t *testing.T) {
 	}
 }
 
+func TestAdapterTsRepublish(t *testing.T) {
+	rec := h264.AVCDecoderConfigurationRecord{
+		ConfigurationVersion:        1,
+		AVCProfileIndication:        0x42,
+		AVCLevelIndication:          0x1e,
+		LengthSizeMinusOne:          3,
+		SequenceParameterSetNALUnit: [][]byte{{0x67, 0x42, 0x00, 0x1e, 0xfb, 0xc8}},
+		PictureParameterSetNALUnit:  [][]byte{{0x68, 0xce}},
+	}
+	cfg, err := rec.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	videoSeq := append([]byte{0x17, 0x00, 0x00, 0x00, 0x00}, cfg...)
+	nalu := []byte{0x00, 0x00, 0x00, 0x03, 0x65, 0x88, 0x84}
+	videoTag := append([]byte{0x17, 0x01, 0x00, 0x00, 0x00}, nalu...)
+
+	name := "hls-republish"
+	defer clearHLS(name)
+	sub1 := &chanSub{ch: make(chan any, 16)}
+	done1 := make(chan struct{})
+	go func() {
+		AdapterTs(name, sub1)
+		close(done1)
+	}()
+	sub2 := &chanSub{ch: make(chan any, 16)}
+	done2 := make(chan struct{})
+	start2 := make(chan struct{})
+	go func() {
+		<-start2
+		AdapterTs(name, sub2)
+		close(done2)
+	}()
+	defer func() {
+		select {
+		case <-done1:
+		default:
+			close(sub1.ch)
+			<-done1
+		}
+		select {
+		case <-start2:
+		default:
+			close(start2)
+		}
+		select {
+		case <-done2:
+		default:
+			close(sub2.ch)
+			<-done2
+		}
+	}()
+
+	sub1.ch <- tagMsg{flv.TAG_TYPE_VIDEO, 0, videoSeq}
+	sub1.ch <- tagMsg{flv.TAG_TYPE_VIDEO, 0, videoTag}
+	sub1.ch <- tagMsg{flv.TAG_TYPE_VIDEO, 2000, videoTag}
+	deadline := time.Now().Add(2 * time.Second)
+	var first *hlsLive
+	for {
+		hlsPlayMu.Lock()
+		first = hlsPlay[name]
+		n := 0
+		if first != nil {
+			n = len(first.segments)
+		}
+		hlsPlayMu.Unlock()
+		if n > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("first playlist timeout")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	close(start2)
+	deadline = time.Now().Add(2 * time.Second)
+	for {
+		hlsPlayMu.Lock()
+		cur := hlsPlay[name]
+		hlsPlayMu.Unlock()
+		if cur != nil && cur != first {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("second playlist timeout")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	close(sub1.ch)
+	<-done1
+
+	hlsPlayMu.Lock()
+	live := hlsPlay[name]
+	ended := live != nil && live.endList
+	n := 0
+	if live != nil {
+		n = len(live.segments)
+	}
+	hlsPlayMu.Unlock()
+	if live == nil || live == first || ended || n != 0 {
+		t.Fatalf("after stop end=%v segs=%d", ended, n)
+	}
+
+	sub2.ch <- tagMsg{flv.TAG_TYPE_VIDEO, 0, videoSeq}
+	sub2.ch <- tagMsg{flv.TAG_TYPE_VIDEO, 0, videoTag}
+	sub2.ch <- tagMsg{flv.TAG_TYPE_VIDEO, 2000, videoTag}
+	deadline = time.Now().Add(2 * time.Second)
+	for {
+		hlsPlayMu.Lock()
+		live = hlsPlay[name]
+		n = 0
+		ended = false
+		if live != nil {
+			n = len(live.segments)
+			ended = live.endList
+		}
+		hlsPlayMu.Unlock()
+		if n > 0 && !ended {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("republish playlist timeout")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/runtime/hls-republish.m3u8", nil)
+	WriteM3u8(rr, req, name)
+	body := rr.Body.String()
+	if rr.Code != http.StatusOK || strings.Contains(body, "#EXT-X-ENDLIST") || !strings.Contains(body, "hls-republish/0.ts") {
+		t.Fatalf("live playlist %d\n%s", rr.Code, body)
+	}
+}
+
 func clearHLS(name string) {
 	hlsPlayMu.Lock()
 	delete(hlsPlay, name)

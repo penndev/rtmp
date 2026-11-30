@@ -33,6 +33,10 @@ func AdapterFmp4(name string, sub stream.Subscriber) {
 	var video, audio []fmp4.Sample
 	var segStart, lastVideo, audioStart uint32
 	var seq int
+	live := &dashLive{}
+	dashPlayMu.Lock()
+	dashPlay[name] = live
+	dashPlayMu.Unlock()
 	closeSeg := func() {
 		if len(video) == 0 {
 			return
@@ -58,11 +62,9 @@ func AdapterFmp4(name string, sub stream.Subscriber) {
 			}
 		}
 		dashPlayMu.Lock()
-		live := dashPlay[name]
-		if live == nil {
+		if len(live.segments) == 0 {
 			// media time t is available at availabilityStart + t
-			live = &dashLive{availabilityStart: time.Now().Add(-time.Duration(segStart+dur) * time.Millisecond)}
-			dashPlay[name] = live
+			live.availabilityStart = time.Now().Add(-time.Duration(segStart+dur) * time.Millisecond)
 		}
 		live.videoCodec, live.audioCodec, live.audioRate = videoCodec, audioCodec, audioRate
 		live.segments = append(live.segments, dashSegment{number: seq, start: segStart, duration: dur})
@@ -79,7 +81,7 @@ func AdapterFmp4(name string, sub stream.Subscriber) {
 		}
 		closeSeg()
 		dashPlayMu.Lock()
-		if live := dashPlay[name]; live != nil {
+		if dashPlay[name] == live {
 			live.endList = true
 		}
 		dashPlayMu.Unlock()

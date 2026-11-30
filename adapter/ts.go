@@ -30,6 +30,10 @@ func AdapterTs(name string, sub stream.Subscriber) {
 	var seq int
 	var segStart, last uint32
 	var has bool
+	live := &hlsLive{}
+	hlsPlayMu.Lock()
+	hlsPlay[name] = live
+	hlsPlayMu.Unlock()
 	closeSeg := func(end uint32) {
 		if buf.Len() == 0 {
 			return
@@ -53,11 +57,6 @@ func AdapterTs(name string, sub stream.Subscriber) {
 			dur = 0.001
 		}
 		hlsPlayMu.Lock()
-		live := hlsPlay[name]
-		if live == nil {
-			live = &hlsLive{}
-			hlsPlay[name] = live
-		}
 		live.push(tsSegment{path: file, duration: dur})
 		hlsPlayMu.Unlock()
 		seq++
@@ -65,7 +64,7 @@ func AdapterTs(name string, sub stream.Subscriber) {
 	defer func() {
 		closeSeg(last)
 		hlsPlayMu.Lock()
-		if live := hlsPlay[name]; live != nil {
+		if hlsPlay[name] == live {
 			live.endList = true
 		}
 		hlsPlayMu.Unlock()
