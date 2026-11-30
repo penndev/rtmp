@@ -13,4 +13,4 @@ RUN mkdir runtime
 
 EXPOSE 1935 8080
 
-CMD ["./rtmp", "-rtmp", "0.0.0.0:1935", "-http", "0.0.0.0:8080"]
+ENTRYPOINT ["./rtmp", "-rtmp", "0.0.0.0:1935", "-http", "0.0.0.0:8080"]

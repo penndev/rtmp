@@ -7,6 +7,9 @@
 
 ### 运行
 
+**Docker快速运行** [https://hub.docker.com/r/penndev/rtmp](https://hub.docker.com/r/penndev/rtmp)
+
+
 ```bash
 go run . -rtmp 127.0.0.1:1935 -http 127.0.0.1:8080
 ```
@@ -19,18 +22,16 @@ go run . -rtmp 127.0.0.1:1935 -http 127.0.0.1:8080
 - `http://127.0.0.1:8080/live-room.m3u8`
 - `http://127.0.0.1:8080/live-room.mpd`
 
-### Docker
+加上 `-user` 才校验推流。用户名和密码写在流名后面，播放不校验，查询参数也不进入流名：
 
 ```bash
-docker run -d --name rtmp -p 1935:1935 -p 8080:8080 penndev/rtmp:latest
+go run . -rtmp 127.0.0.1:1935 -http 127.0.0.1:8080 -user admin -pass 123456
 ```
-
-`latest` 是最新的 `v*` 版本。同一次发布还会打上版本标签，例如 `penndev/rtmp:v0.0.2`。FLV、TS 和 fMP4 写在 `/app/runtime`。
 
 ```bash
-docker build -t rtmp .
-docker run -d --name rtmp -p 1935:1935 -p 8080:8080 rtmp
+ffmpeg -re -i in.mp4 -c:v libx264 -c:a aac -f flv "rtmp://127.0.0.1:1935/live/room?user=admin&pass=123456"
 ```
+
 
 ### 推流
 
@@ -38,7 +39,7 @@ docker run -d --name rtmp -p 1935:1935 -p 8080:8080 rtmp
 ffmpeg -re -i in.mp4 -c:v libx264 -c:a aac -f flv rtmp://127.0.0.1:1935/live/room
 ```
 
-OBS Studio：设置 → 直播，服务器 `rtmp://127.0.0.1:1935/live/`，推流码 `room`。
+OBS Studio：设置 → 直播，服务器 `rtmp://127.0.0.1:1935/live/`，推流码 `room`。开了鉴权时推流码是 `room?user=admin&pass=123456`。
 
 ### 播放
 

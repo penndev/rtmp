@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// AuthHandler 校验 rtmp://host/app/stream?user=...&password=...
+// AuthHandler 校验 rtmp://host/app/stream?user=...&pass=...
 // 用户名和密码由 NewAuthHandler 设置。查询参数不进入唯一名。
 type AuthHandler struct {
 	DefaultHandler
